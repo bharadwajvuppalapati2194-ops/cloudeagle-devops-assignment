@@ -1,0 +1,539 @@
+// =============================================================
+// Jenkinsfile for sync-service
+// Author: V S Nikhil Bharadwaj Vuppalapati
+// Description: CI/CD pipeline for Spring Boot service on GCP VMs
+// =============================================================
+
+pipeline {
+
+    // Run on any available Jenkins agent
+    agent any
+
+    // These are variables we use throughout the pipeline
+    environment {
+        // The name of the Docker image we will build
+        IMAGE_NAME = "sync-service"
+
+        // GCP Artifact Registry where we push our Docker images
+        // Replace YOUR_PROJECT_ID and REGION with real values
+        REGISTRY = "REGION-docker.pkg.dev/YOUR_PROJECT_ID/sync-service-repo"
+
+        // The unique tag for this build: combines short git commit hash
+        // This makes every build traceable back to a commit
+        IMAGE_TAG = "${GIT_COMMIT.take(7)}"
+
+        // Full image name with registry path and tag
+        FULL_IMAGE = "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+
+        // Jenkins credential ID for GCP service account key
+        GCP_CREDENTIALS = credentials('gcp-service-account-key')
+    }
+
+    // Build parameters so we can also trigger this pipeline manually
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['auto', 'qa', 'staging', 'prod'],
+            description: 'Override environment (auto = detect from branch)'
+        )
+        string(
+            name: 'ROLLBACK_IMAGE_TAG',
+            defaultValue: '',
+            description: 'If set, this pipeline will rollback to this image tag instead of deploying new code'
+        )
+    }
+
+    stages {
+
+        // -------------------------------------------------------
+        // STAGE 1: Figure out which environment we are deploying to
+        // This runs first so all later stages know the target env
+        // -------------------------------------------------------
+        stage('Detect Environment') {
+            steps {
+                script {
+                    // If a manual rollback image tag was provided, handle that separately
+                    if (params.ROLLBACK_IMAGE_TAG != '') {
+                        echo "Manual rollback requested to image tag: ${params.ROLLBACK_IMAGE_TAG}"
+                        env.IS_ROLLBACK = "true"
+                        env.ROLLBACK_TAG = params.ROLLBACK_IMAGE_TAG
+                    } else {
+                        env.IS_ROLLBACK = "false"
+                    }
+
+                    // Determine target environment from branch name
+                    if (params.ENVIRONMENT != 'auto') {
+                        // Manual override was selected
+                        env.TARGET_ENV = params.ENVIRONMENT
+                    } else if (env.BRANCH_NAME == 'main') {
+                        env.TARGET_ENV = 'prod'
+                    } else if (env.BRANCH_NAME == 'staging') {
+                        env.TARGET_ENV = 'staging'
+                    } else if (env.BRANCH_NAME == 'develop') {
+                        env.TARGET_ENV = 'qa'
+                    } else {
+                        // This is a feature branch or PR - only run tests, no deployment
+                        env.TARGET_ENV = 'none'
+                    }
+
+                    echo "Branch: ${env.BRANCH_NAME}"
+                    echo "Target environment: ${env.TARGET_ENV}"
+                    echo "Image tag: ${env.IMAGE_TAG}"
+                }
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 2: Checkout the code
+        // Jenkins checks out the code from GitHub automatically
+        // but we print info here to confirm what we have
+        // -------------------------------------------------------
+        stage('Checkout') {
+            steps {
+                echo "Checking out branch: ${env.BRANCH_NAME}"
+                echo "Commit: ${env.GIT_COMMIT}"
+                // Code is already checked out by Jenkins SCM config
+                // We just confirm we have it
+                sh 'ls -la'
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 3: Build the Spring Boot application
+        // Maven compiles the code and creates the JAR file
+        // We skip tests here because we run them separately next
+        // -------------------------------------------------------
+        stage('Build') {
+            // Skip build if this is a manual rollback
+            when {
+                expression { env.IS_ROLLBACK == "false" }
+            }
+            steps {
+                echo "Building Spring Boot application with Maven..."
+                sh 'mvn clean package -DskipTests'
+                echo "Build complete. JAR file created in target/ directory."
+                // Save the JAR file as a build artifact in Jenkins
+                archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 4: Run all tests
+        // Unit tests and integration tests run here
+        // If any test fails, the pipeline stops completely
+        // -------------------------------------------------------
+        stage('Test') {
+            when {
+                expression { env.IS_ROLLBACK == "false" }
+            }
+            steps {
+                echo "Running unit tests and integration tests..."
+                sh 'mvn test'
+            }
+            post {
+                // Always publish test results regardless of pass or fail
+                always {
+                    // Publish JUnit test results to Jenkins dashboard
+                    junit 'target/surefire-reports/*.xml'
+                }
+                failure {
+                    echo "Tests failed! Pipeline stopping. Fix the failing tests before merging."
+                    // Notification is handled in the post section at the bottom
+                }
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 5: Code Quality Check
+        // SonarQube scans for bugs, vulnerabilities, code smells
+        // You need SonarQube server configured in Jenkins for this
+        // -------------------------------------------------------
+        stage('Code Quality Check') {
+            when {
+                expression { env.IS_ROLLBACK == "false" }
+            }
+            steps {
+                echo "Running SonarQube code quality analysis..."
+                // withSonarQubeEnv uses the SonarQube server configured in Jenkins
+                withSonarQubeEnv('SonarQube-Server') {
+                    sh 'mvn sonar:sonar'
+                }
+                echo "Code quality check complete."
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 6: Build Docker Image
+        // We containerize the JAR file so it can run on any VM
+        // The image is tagged with the environment and commit hash
+        // -------------------------------------------------------
+        stage('Build Docker Image') {
+            when {
+                allOf {
+                    expression { env.IS_ROLLBACK == "false" }
+                    expression { env.TARGET_ENV != 'none' }
+                }
+            }
+            steps {
+                script {
+                    // Build the Docker image
+                    // The tag includes the environment and git commit hash
+                    // so we can trace exactly which commit is deployed where
+                    def tagWithEnv = "${env.TARGET_ENV}-${env.IMAGE_TAG}"
+                    env.TAGGED_IMAGE = "${env.REGISTRY}/${env.IMAGE_NAME}:${tagWithEnv}"
+
+                    echo "Building Docker image: ${env.TAGGED_IMAGE}"
+                    sh "docker build -t ${env.TAGGED_IMAGE} ."
+                    echo "Docker image built successfully."
+                }
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 7: Push Docker Image to GCP Artifact Registry
+        // Once the image is in the registry any VM can pull it
+        // -------------------------------------------------------
+        stage('Push Docker Image') {
+            when {
+                allOf {
+                    expression { env.IS_ROLLBACK == "false" }
+                    expression { env.TARGET_ENV != 'none' }
+                }
+            }
+            steps {
+                echo "Authenticating with GCP and pushing image to Artifact Registry..."
+                sh '''
+                    # Authenticate Docker with GCP Artifact Registry
+                    # This uses the service account key stored in Jenkins credentials
+                    echo ${GCP_CREDENTIALS} | docker login -u _json_key --password-stdin https://REGION-docker.pkg.dev
+
+                    # Push the tagged image to the registry
+                    docker push ${TAGGED_IMAGE}
+                '''
+                echo "Image pushed to registry: ${env.TAGGED_IMAGE}"
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 8: Manual Approval for Production
+        // This stage ONLY runs when we are deploying to prod
+        // A human must click Approve in Jenkins to proceed
+        // If nobody approves within 30 minutes, the build fails
+        // -------------------------------------------------------
+        stage('Manual Approval Required for Production') {
+            when {
+                expression { env.TARGET_ENV == 'prod' }
+            }
+            steps {
+                script {
+                    echo "Production deployment requires manual approval."
+                    echo "Waiting for a senior engineer to approve..."
+
+                    // This pauses the pipeline and shows an Approve/Abort button in Jenkins UI
+                    timeout(time: 30, unit: 'MINUTES') {
+                        input(
+                            message: "You are about to deploy to PRODUCTION. Are you sure?",
+                            ok: "Yes, deploy to Production",
+                            submitter: "senior-engineers",  // Only these Jenkins users can approve
+                            parameters: [
+                                string(
+                                    name: 'DEPLOY_NOTES',
+                                    defaultValue: '',
+                                    description: 'Optional: Add a note about what this deployment includes'
+                                )
+                            ]
+                        )
+                    }
+                    echo "Production deployment approved. Proceeding..."
+                }
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 9: Deploy to Target Environment
+        // This is where the actual deployment happens on the GCP VMs
+        // For QA and Staging it uses Rolling deployment
+        // For Production it uses Blue/Green deployment
+        // -------------------------------------------------------
+        stage('Deploy') {
+            when {
+                expression { env.TARGET_ENV != 'none' }
+            }
+            steps {
+                script {
+                    // Determine which image to deploy
+                    // If this is a rollback, use the rollback tag
+                    // Otherwise use the new image we just built and pushed
+                    def deployImage
+                    if (env.IS_ROLLBACK == "true") {
+                        deployImage = "${env.REGISTRY}/${env.IMAGE_NAME}:${env.ROLLBACK_TAG}"
+                        echo "ROLLBACK MODE: Deploying previous image: ${deployImage}"
+                    } else {
+                        deployImage = env.TAGGED_IMAGE
+                        echo "Deploying new image: ${deployImage}"
+                    }
+
+                    // Store what is currently running before we deploy
+                    // This is used for automatic rollback if health check fails
+                    env.DEPLOY_IMAGE = deployImage
+
+                    if (env.TARGET_ENV == 'prod') {
+                        // Production uses Blue/Green deployment
+                        deployBlueGreen(deployImage)
+                    } else {
+                        // QA and Staging use Rolling deployment
+                        deployRolling(deployImage, env.TARGET_ENV)
+                    }
+                }
+            }
+        }
+
+        // -------------------------------------------------------
+        // STAGE 10: Health Check
+        // After deployment we check that the service is actually up
+        // We wait a bit for the app to start then call the health endpoint
+        // If health check fails, automatic rollback kicks in
+        // -------------------------------------------------------
+        stage('Health Check') {
+            when {
+                expression { env.TARGET_ENV != 'none' }
+            }
+            steps {
+                script {
+                    // Get the correct health check URL for the environment
+                    def healthUrl = getHealthCheckUrl(env.TARGET_ENV)
+
+                    echo "Waiting 30 seconds for application to start up..."
+                    sleep(30)
+
+                    echo "Running health check against: ${healthUrl}"
+
+                    // Try health check up to 5 times with 15 second gaps
+                    def healthCheckPassed = false
+                    for (int attempt = 1; attempt <= 5; attempt++) {
+                        echo "Health check attempt ${attempt} of 5..."
+                        def result = sh(
+                            script: "curl -s -o /dev/null -w '%{http_code}' ${healthUrl}/actuator/health",
+                            returnStdout: true
+                        ).trim()
+
+                        if (result == '200') {
+                            echo "Health check passed on attempt ${attempt}!"
+                            healthCheckPassed = true
+                            break
+                        } else {
+                            echo "Health check returned status: ${result}. Waiting 15 seconds before retry..."
+                            sleep(15)
+                        }
+                    }
+
+                    if (!healthCheckPassed) {
+                        echo "Health check failed after 5 attempts. Triggering automatic rollback..."
+                        // Rollback is handled in the post failure section below
+                        error("Deployment health check failed. Rolling back to previous version.")
+                    }
+
+                    echo "Deployment verified. Application is healthy and running."
+                }
+            }
+            post {
+                failure {
+                    script {
+                        echo "Health check stage failed. Initiating automatic rollback..."
+                        // Read the previous image tag that was saved before deployment
+                        if (env.PREVIOUS_IMAGE) {
+                            echo "Rolling back to: ${env.PREVIOUS_IMAGE}"
+                            if (env.TARGET_ENV == 'prod') {
+                                deployBlueGreen(env.PREVIOUS_IMAGE)
+                            } else {
+                                deployRolling(env.PREVIOUS_IMAGE, env.TARGET_ENV)
+                            }
+                        } else {
+                            echo "No previous image recorded. Manual intervention required."
+                        }
+                    }
+                }
+            }
+        }
+
+    } // end stages
+
+    // -----------------------------------------------------------
+    // POST PIPELINE ACTIONS
+    // These run after all stages complete, regardless of result
+    // -----------------------------------------------------------
+    post {
+        success {
+            script {
+                def message = """
+                    Deployment SUCCESSFUL
+                    Environment: ${env.TARGET_ENV}
+                    Image: ${env.DEPLOY_IMAGE}
+                    Branch: ${env.BRANCH_NAME}
+                    Commit: ${env.GIT_COMMIT}
+                    Build: ${env.BUILD_URL}
+                """.stripIndent()
+                echo message
+                // Send to Slack (requires Slack Jenkins plugin configured)
+                // slackSend(channel: '#deployments', color: 'good', message: message)
+            }
+        }
+        failure {
+            script {
+                def message = """
+                    Deployment FAILED
+                    Environment: ${env.TARGET_ENV}
+                    Branch: ${env.BRANCH_NAME}
+                    Commit: ${env.GIT_COMMIT}
+                    Build: ${env.BUILD_URL}
+                    Action Required: Check Jenkins logs and verify rollback completed.
+                """.stripIndent()
+                echo message
+                // slackSend(channel: '#deployments', color: 'danger', message: message)
+                // emailext(subject: "FAILED: sync-service deployment to ${env.TARGET_ENV}", body: message, to: 'team@company.com')
+            }
+        }
+        always {
+            // Clean up Docker images from the build agent to save disk space
+            sh 'docker system prune -f --filter "until=24h" || true'
+            echo "Pipeline finished."
+        }
+    }
+
+} // end pipeline
+
+
+// =============================================================
+// HELPER FUNCTIONS
+// These are called by the stages above
+// =============================================================
+
+// Rolling deployment: updates VMs one at a time
+// Used for QA and Staging environments
+def deployRolling(String imageTag, String environment) {
+    echo "Starting Rolling deployment to ${environment}..."
+    echo "Image: ${imageTag}"
+
+    // SSH into each VM and update it one at a time
+    // Replace the VM IPs below with actual VM IPs or use GCP instance groups
+    def vms = getVMList(environment)
+
+    for (vm in vms) {
+        echo "Deploying to VM: ${vm}"
+        sh """
+            # SSH into the VM and run deployment commands
+            # The SSH key should be stored in Jenkins credentials
+            ssh -o StrictHostKeyChecking=no deployer@${vm} '
+                # Save the currently running image tag for rollback
+                CURRENT=$(docker ps --filter name=sync-service --format "{{.Image}}" | head -1)
+                echo "Current image: \$CURRENT"
+
+                # Pull the new image
+                docker pull ${imageTag}
+
+                # Stop the currently running container
+                docker stop sync-service || true
+                docker rm sync-service || true
+
+                # Start the new container with the correct Spring profile
+                docker run -d \
+                    --name sync-service \
+                    --restart always \
+                    -p 8080:8080 \
+                    -e SPRING_PROFILES_ACTIVE=${environment} \
+                    ${imageTag}
+
+                echo "Container started on this VM"
+            '
+        """
+        echo "VM ${vm} updated. Waiting 20 seconds before updating next VM..."
+        sleep(20)
+    }
+
+    echo "Rolling deployment to ${environment} complete."
+}
+
+// Blue/Green deployment: zero downtime, instant rollback
+// Used for Production environment
+def deployBlueGreen(String imageTag) {
+    echo "Starting Blue/Green deployment to Production..."
+    echo "New image: ${imageTag}"
+
+    sh """
+        echo "Step 1: Determine which color is currently active (Blue or Green)"
+        # Query the GCP load balancer or a config file to find which backend is live
+        # For simplicity this example checks a file on the control server
+        ACTIVE_COLOR=\$(cat /opt/deploy/current-color.txt 2>/dev/null || echo "blue")
+        echo "Currently active: \$ACTIVE_COLOR"
+
+        if [ "\$ACTIVE_COLOR" = "blue" ]; then
+            DEPLOY_TARGET="green"
+            LIVE_TARGET="blue"
+        else
+            DEPLOY_TARGET="blue"
+            LIVE_TARGET="green"
+        fi
+
+        echo "Step 2: Deploying to \$DEPLOY_TARGET VMs (currently idle)"
+        # Deploy the new version to the inactive (idle) set of VMs
+        for VM_IP in \$(cat /opt/deploy/\${DEPLOY_TARGET}-vms.txt); do
+            echo "Deploying to \${DEPLOY_TARGET} VM: \$VM_IP"
+            ssh -o StrictHostKeyChecking=no deployer@\${VM_IP} "
+                docker pull ${imageTag}
+                docker stop sync-service || true
+                docker rm sync-service || true
+                docker run -d \\
+                    --name sync-service \\
+                    --restart always \\
+                    -p 8080:8080 \\
+                    -e SPRING_PROFILES_ACTIVE=prod \\
+                    ${imageTag}
+            "
+        done
+
+        echo "Step 3: New version deployed to \$DEPLOY_TARGET VMs. Running health checks..."
+        sleep 30
+
+        # Health check on the idle set before switching traffic
+        FIRST_GREEN_VM=\$(head -1 /opt/deploy/\${DEPLOY_TARGET}-vms.txt)
+        HEALTH=\$(curl -s -o /dev/null -w '%{http_code}' http://\${FIRST_GREEN_VM}:8080/actuator/health)
+        if [ "\$HEALTH" != "200" ]; then
+            echo "Health check on \$DEPLOY_TARGET failed! Aborting switch. Traffic stays on \$LIVE_TARGET."
+            exit 1
+        fi
+
+        echo "Step 4: Health check passed. Switching load balancer from \$LIVE_TARGET to \$DEPLOY_TARGET..."
+        # Update GCP load balancer to point to the new backend group
+        # Replace these with actual GCP CLI commands for your setup
+        gcloud compute backend-services update sync-service-backend \
+            --global \
+            --backends=name=\${DEPLOY_TARGET}-instance-group,balancing-mode=UTILIZATION
+
+        echo "Step 5: Traffic switched. Saving new active color..."
+        echo "\$DEPLOY_TARGET" > /opt/deploy/current-color.txt
+
+        echo "Blue/Green deployment complete!"
+        echo "Active: \$DEPLOY_TARGET  |  Standby: \$LIVE_TARGET"
+        echo "\$LIVE_TARGET VMs are kept running for instant rollback if needed."
+    """
+}
+
+// Returns the health check URL for the given environment
+def getHealthCheckUrl(String environment) {
+    switch(environment) {
+        case 'qa':      return 'http://qa.internal.company.com'
+        case 'staging': return 'http://staging.internal.company.com'
+        case 'prod':    return 'http://prod.company.com'
+        default:        return 'http://localhost:8080'
+    }
+}
+
+// Returns the list of VM IPs for a given environment
+// In a real setup you might fetch this from GCP or a config file
+def getVMList(String environment) {
+    switch(environment) {
+        case 'qa':      return ['10.0.1.10', '10.0.1.11']
+        case 'staging': return ['10.0.2.10', '10.0.2.11']
+        default:        return []
+    }
+}

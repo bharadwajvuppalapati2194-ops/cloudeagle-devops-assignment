@@ -1,0 +1,191 @@
+<svg width="700" height="830" viewBox="0 0 700 830" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif">
+
+  <!-- background -->
+  <rect width="700" height="830" fill="#f8f9fa"/>
+
+  <!-- title -->
+  <text x="350" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#1a1a2e">GCP Infrastructure — sync-service</text>
+  <text x="350" y="46" text-anchor="middle" font-size="11" fill="#666">V S Nikhil Bharadwaj Vuppalapati</text>
+
+  <!-- INTERNET LAYER -->
+  <rect x="20" y="58" width="660" height="68" rx="10" fill="#f0f4ff" stroke="#9db4e8" stroke-width="1" stroke-dasharray="5 3"/>
+  <text x="36" y="74" font-size="10" fill="#888">Internet</text>
+
+  <!-- Client -->
+  <rect x="36" y="78" width="130" height="38" rx="7" fill="#dde3f0" stroke="#9db4e8" stroke-width="1"/>
+  <text x="101" y="96" text-anchor="middle" font-size="11" font-weight="bold" fill="#2c3e7a">Client / Browser</text>
+  <text x="101" y="109" text-anchor="middle" font-size="9" fill="#5567a0">Users and external systems</text>
+
+  <!-- Cloud Armor -->
+  <rect x="220" y="78" width="148" height="38" rx="7" fill="#d6ebfa" stroke="#5b9ecf" stroke-width="1"/>
+  <text x="294" y="96" text-anchor="middle" font-size="11" font-weight="bold" fill="#1a5e8a">Cloud Armor</text>
+  <text x="294" y="109" text-anchor="middle" font-size="9" fill="#2e7fb5">WAF + DDoS protection</text>
+
+  <!-- Global Load Balancer -->
+  <rect x="422" y="78" width="240" height="38" rx="7" fill="#d0f0e8" stroke="#3aaf87" stroke-width="1"/>
+  <text x="542" y="96" text-anchor="middle" font-size="11" font-weight="bold" fill="#0a5c42">Global Load Balancer</text>
+  <text x="542" y="109" text-anchor="middle" font-size="9" fill="#157a58">HTTPS + SSL termination</text>
+
+  <!-- arrows internet row -->
+  <line x1="166" y1="97" x2="218" y2="97" stroke="#666" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="368" y1="97" x2="420" y2="97" stroke="#666" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- GCP PROJECT BORDER -->
+  <rect x="20" y="138" width="660" height="580" rx="12" fill="none" stroke="#aaa" stroke-width="1" stroke-dasharray="6 3"/>
+  <text x="36" y="155" font-size="10" fill="#aaa">GCP Project: sync-service-prod</text>
+
+  <!-- VPC BORDER -->
+  <rect x="36" y="162" width="628" height="400" rx="8" fill="none" stroke="#ccc" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="52" y="178" font-size="10" fill="#bbb">VPC: sync-vpc  (10.0.0.0/16)</text>
+
+  <!-- PUBLIC SUBNET -->
+  <rect x="52" y="184" width="600" height="82" rx="7" fill="none" stroke="#ccc" stroke-width="1"/>
+  <text x="68" y="198" font-size="9" fill="#bbb">Public subnet  10.0.1.0/24</text>
+
+  <!-- Cloud Run -->
+  <rect x="68" y="202" width="168" height="54" rx="7" fill="#d6ebfa" stroke="#5b9ecf" stroke-width="1"/>
+  <text x="152" y="222" text-anchor="middle" font-size="11" font-weight="bold" fill="#1a5e8a">Cloud Run</text>
+  <text x="152" y="237" text-anchor="middle" font-size="9" fill="#2e7fb5">sync-service container</text>
+  <text x="152" y="249" text-anchor="middle" font-size="9" fill="#2e7fb5">Auto-scales 1 to 10 replicas</text>
+
+  <!-- Auto-scaled instances -->
+  <rect x="256" y="202" width="168" height="54" rx="7" fill="#d6ebfa" stroke="#5b9ecf" stroke-width="1"/>
+  <text x="340" y="222" text-anchor="middle" font-size="11" font-weight="bold" fill="#1a5e8a">Scaled instances</text>
+  <text x="340" y="237" text-anchor="middle" font-size="9" fill="#2e7fb5">Pay-per-use pricing</text>
+  <text x="340" y="249" text-anchor="middle" font-size="9" fill="#2e7fb5">Scales to zero on QA</text>
+
+  <!-- VPC Connector -->
+  <rect x="444" y="202" width="190" height="54" rx="7" fill="#e8e8e8" stroke="#aaa" stroke-width="1"/>
+  <text x="539" y="222" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">VPC Connector</text>
+  <text x="539" y="237" text-anchor="middle" font-size="9" fill="#555">Private outbound access</text>
+  <text x="539" y="249" text-anchor="middle" font-size="9" fill="#555">Links Cloud Run to private subnet</text>
+
+  <!-- PRIVATE SUBNET -->
+  <rect x="52" y="278" width="600" height="276" rx="7" fill="none" stroke="#ccc" stroke-width="1"/>
+  <text x="68" y="293" font-size="9" fill="#bbb">Private subnet  10.0.2.0/24  (no public IPs)</text>
+
+  <!-- Secret Manager -->
+  <rect x="68" y="300" width="175" height="54" rx="7" fill="#fff3cd" stroke="#e6a817" stroke-width="1"/>
+  <text x="155" y="320" text-anchor="middle" font-size="11" font-weight="bold" fill="#7a4f00">Secret Manager</text>
+  <text x="155" y="335" text-anchor="middle" font-size="9" fill="#9c6400">MongoDB URI, API keys</text>
+  <text x="155" y="347" text-anchor="middle" font-size="9" fill="#9c6400">Encrypted at rest</text>
+
+  <!-- IAM -->
+  <rect x="263" y="300" width="175" height="54" rx="7" fill="#fff3cd" stroke="#e6a817" stroke-width="1"/>
+  <text x="350" y="320" text-anchor="middle" font-size="11" font-weight="bold" fill="#7a4f00">IAM Service Account</text>
+  <text x="350" y="335" text-anchor="middle" font-size="9" fill="#9c6400">Least privilege roles only</text>
+  <text x="350" y="347" text-anchor="middle" font-size="9" fill="#9c6400">sync-service-runner</text>
+
+  <!-- Cloud NAT -->
+  <rect x="458" y="300" width="175" height="54" rx="7" fill="#e8e8e8" stroke="#aaa" stroke-width="1"/>
+  <text x="545" y="320" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Cloud NAT</text>
+  <text x="545" y="335" text-anchor="middle" font-size="9" fill="#555">Outbound internet access</text>
+  <text x="545" y="347" text-anchor="middle" font-size="9" fill="#555">No inbound from internet</text>
+
+  <!-- MongoDB Atlas -->
+  <rect x="68" y="374" width="258" height="60" rx="7" fill="#d0f0e8" stroke="#3aaf87" stroke-width="1"/>
+  <text x="197" y="394" text-anchor="middle" font-size="11" font-weight="bold" fill="#0a5c42">MongoDB Atlas (GCP-hosted)</text>
+  <text x="197" y="409" text-anchor="middle" font-size="9" fill="#157a58">M10 cluster — same GCP region</text>
+  <text x="197" y="423" text-anchor="middle" font-size="9" fill="#157a58">Replica set, auto backups</text>
+
+  <!-- VPC Peering -->
+  <rect x="346" y="374" width="287" height="60" rx="7" fill="#d0f0e8" stroke="#3aaf87" stroke-width="1"/>
+  <text x="489" y="394" text-anchor="middle" font-size="11" font-weight="bold" fill="#0a5c42">VPC Peering to Atlas</text>
+  <text x="489" y="409" text-anchor="middle" font-size="9" fill="#157a58">Private — no public internet</text>
+  <text x="489" y="423" text-anchor="middle" font-size="9" fill="#157a58">Traffic stays inside GCP network</text>
+
+  <!-- Monitoring row -->
+  <rect x="68" y="452" width="175" height="54" rx="7" fill="#ede0fa" stroke="#8e44be" stroke-width="1"/>
+  <text x="155" y="472" text-anchor="middle" font-size="11" font-weight="bold" fill="#5c2d7a">Cloud Monitoring</text>
+  <text x="155" y="487" text-anchor="middle" font-size="9" fill="#7a3fa0">CPU, latency, error rate</text>
+  <text x="155" y="499" text-anchor="middle" font-size="9" fill="#7a3fa0">Uptime checks every 1 min</text>
+
+  <rect x="263" y="452" width="175" height="54" rx="7" fill="#ede0fa" stroke="#8e44be" stroke-width="1"/>
+  <text x="350" y="472" text-anchor="middle" font-size="11" font-weight="bold" fill="#5c2d7a">Cloud Logging</text>
+  <text x="350" y="487" text-anchor="middle" font-size="9" fill="#7a3fa0">Structured JSON logs</text>
+  <text x="350" y="499" text-anchor="middle" font-size="9" fill="#7a3fa0">Searchable + filterable</text>
+
+  <rect x="458" y="452" width="175" height="54" rx="7" fill="#ede0fa" stroke="#8e44be" stroke-width="1"/>
+  <text x="545" y="472" text-anchor="middle" font-size="11" font-weight="bold" fill="#5c2d7a">Alerting</text>
+  <text x="545" y="487" text-anchor="middle" font-size="9" fill="#7a3fa0">Latency, error rate, scale</text>
+  <text x="545" y="499" text-anchor="middle" font-size="9" fill="#7a3fa0">PagerDuty + Slack</text>
+
+  <!-- CI/CD row -->
+  <rect x="36" y="574" width="305" height="60" rx="7" fill="#fde8e0" stroke="#c0522a" stroke-width="1"/>
+  <text x="188" y="594" text-anchor="middle" font-size="11" font-weight="bold" fill="#7a2e10">GCP Artifact Registry</text>
+  <text x="188" y="609" text-anchor="middle" font-size="9" fill="#a84020">Stores Docker images</text>
+  <text x="188" y="621" text-anchor="middle" font-size="9" fill="#a84020">sync-service:prod-commitHash</text>
+
+  <rect x="355" y="574" width="305" height="60" rx="7" fill="#fde8e0" stroke="#c0522a" stroke-width="1"/>
+  <text x="507" y="594" text-anchor="middle" font-size="11" font-weight="bold" fill="#7a2e10">Jenkins CI (GCP VM)</text>
+  <text x="507" y="609" text-anchor="middle" font-size="9" fill="#a84020">Builds + pushes Docker image</text>
+  <text x="507" y="621" text-anchor="middle" font-size="9" fill="#a84020">Deploys via gcloud run deploy</text>
+
+  <!-- LEGEND -->
+  <rect x="36" y="650" width="628" height="160" rx="8" fill="none" stroke="#ddd" stroke-width="1"/>
+  <text x="52" y="668" font-size="10" fill="#aaa">Legend</text>
+
+  <rect x="52" y="678" width="12" height="12" rx="2" fill="#d6ebfa" stroke="#5b9ecf" stroke-width="1"/>
+  <text x="70" y="689" font-size="10" fill="#444">Compute (Cloud Run) — auto-scales, pay-per-use</text>
+
+  <rect x="52" y="700" width="12" height="12" rx="2" fill="#d0f0e8" stroke="#3aaf87" stroke-width="1"/>
+  <text x="70" y="711" font-size="10" fill="#444">Database + Networking (MongoDB Atlas, Load Balancer, VPC Peering)</text>
+
+  <rect x="52" y="722" width="12" height="12" rx="2" fill="#fff3cd" stroke="#e6a817" stroke-width="1"/>
+  <text x="70" y="733" font-size="10" fill="#444">Security (IAM, Secret Manager, Cloud Armor)</text>
+
+  <rect x="52" y="744" width="12" height="12" rx="2" fill="#ede0fa" stroke="#8e44be" stroke-width="1"/>
+  <text x="70" y="755" font-size="10" fill="#444">Observability (Cloud Monitoring, Cloud Logging, Alerting)</text>
+
+  <rect x="52" y="766" width="12" height="12" rx="2" fill="#fde8e0" stroke="#c0522a" stroke-width="1"/>
+  <text x="70" y="777" font-size="10" fill="#444">CI/CD (Jenkins, Artifact Registry)</text>
+
+  <text x="350" y="800" text-anchor="middle" font-size="10" fill="#aaa">CloudEagle DevOps Assignment Part 2 — V S Nikhil Bharadwaj Vuppalapati</text>
+
+  <!-- ARROWS -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#666" stroke-width="1.5"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#3aaf87" stroke-width="1.5"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#5b9ecf" stroke-width="1.5"/>
+    </marker>
+    <marker id="arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#999" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- LB down to Cloud Run -->
+  <line x1="542" y1="116" x2="542" y2="138" stroke="#666" stroke-width="1"/>
+  <line x1="542" y1="138" x2="340" y2="138" stroke="#666" stroke-width="1"/>
+  <line x1="340" y1="138" x2="340" y2="200" stroke="#666" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Cloud Run to VPC Connector -->
+  <line x1="424" y1="229" x2="442" y2="229" stroke="#666" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Cloud Run to Secret Manager -->
+  <line x1="152" y1="256" x2="152" y2="298" stroke="#e6a817" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Cloud Run to IAM -->
+  <line x1="340" y1="256" x2="340" y2="298" stroke="#e6a817" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Cloud Run to MongoDB -->
+  <line x1="152" y1="256" x2="152" y2="372" stroke="#3aaf87" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#arr-g)"/>
+
+  <!-- VPC Connector to MongoDB VPC Peering -->
+  <line x1="545" y1="256" x2="545" y2="360" stroke="#666" stroke-width="1"/>
+  <line x1="545" y1="360" x2="489" y2="360" stroke="#666" stroke-width="1"/>
+  <line x1="489" y1="360" x2="489" y2="372" stroke="#666" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Jenkins to Artifact Registry -->
+  <line x1="390" y1="604" x2="342" y2="604" stroke="#c0522a" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Artifact Registry to Cloud Run (dashed = deploy) -->
+  <line x1="188" y1="572" x2="188" y2="525" stroke="#999" stroke-width="1" stroke-dasharray="4 2"/>
+  <line x1="188" y1="525" x2="152" y2="525" stroke="#999" stroke-width="1" stroke-dasharray="4 2"/>
+  <line x1="152" y1="525" x2="152" y2="258" stroke="#999" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#arr-d)"/>
+
+</svg>
